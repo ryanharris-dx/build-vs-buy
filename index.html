@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Build vs Buy Calculator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --build:   #6366f1;
+      --buy:     #f59e0b;
+      --green:   #10b981;
+      --bg:      #0f172a;
+      --surface: #1e293b;
+      --surface2:#273347;
+      --border:  #334155;
+      --text:    #f1f5f9;
+      --muted:   #94a3b8;
+      --radius:  10px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 60px;
+    }
+
+    header { text-align: center; margin-bottom: 32px; }
+    header h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px; }
+    header h1 span.build { color: var(--build); }
+    header h1 span.buy   { color: var(--buy); }
+    header p { color: var(--muted); margin-top: 6px; font-size: 0.95rem; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      max-width: 1100px;
+      margin: 0 auto 28px;
+    }
+    @media (max-width: 720px) { .layout { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-header .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .card-header h2 { font-size: 1.1rem; font-weight: 600; }
+    .card-header .badge {
+      margin-left: auto;
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 20px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .build-card .card-header .dot   { background: var(--build); }
+    .build-card .card-header .badge { background: rgba(99,102,241,0.18); color: var(--build); }
+    .buy-card  .card-header .dot    { background: var(--buy); }
+    .buy-card  .card-header .badge  { background: rgba(245,158,11,0.18); color: var(--buy); }
+
+    .section-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 18px 0 10px;
+    }
+    .section-label:first-of-type { margin-top: 0; }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .field input, .field select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 11px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .field input:focus, .field select:focus { border-color: #4f6080; }
+    .field select option { background: var(--surface2); }
+
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    /* computed cost pill */
+    .computed-cost {
+      background: rgba(99,102,241,0.1);
+      border: 1px solid rgba(99,102,241,0.3);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.83rem;
+    }
+    .computed-cost .cc-label { color: var(--muted); }
+    .computed-cost .cc-value { font-weight: 700; color: var(--build); font-size: 1rem; }
+
+    /* toggle row */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .toggle-row label { font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+    .toggle-row input[type="checkbox"] {
+      width: 16px; height: 16px;
+      accent-color: var(--build);
+      cursor: pointer;
+    }
+
+    /* info note */
+    .note {
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--surface2);
+      border-left: 3px solid var(--border);
+      padding: 7px 10px;
+      border-radius: 0 4px 4px 0;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    /* projection strip */
+    .projection-strip {
+      max-width: 1100px;
+      margin: 0 auto 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 24px;
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+    .projection-strip h3 { font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+    .proj-fields { display: flex; gap: 20px; flex-wrap: wrap; flex: 1; }
+    .proj-fields .field { margin: 0; min-width: 140px; flex: 1; }
+
+    /* results */
+    .results { max-width: 1100px; margin: 0 auto 24px; }
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 800px) { .results-grid { grid-template-columns: 1fr 1fr; } }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      text-align: center;
+    }
+    .stat-card .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+    .stat-card .value { font-size: 1.55rem; font-weight: 700; }
+    .stat-card .sub   { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .value.build-color { color: var(--build); }
+    .value.buy-color   { color: var(--buy); }
+    .value.green       { color: var(--green); }
+
+    .recommendation {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .rec-icon { font-size: 2rem; }
+    .rec-text h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+    .rec-text p  { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+    .rec-badge {
+      margin-left: auto;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+    .rec-build { background: rgba(99,102,241,0.2); color: var(--build); border: 1px solid rgba(99,102,241,0.4); }
+    .rec-buy   { background: rgba(245,158,11,0.2); color: var(--buy);   border: 1px solid rgba(245,158,11,0.4); }
+    .rec-tie   { background: rgba(16,185,129,0.2); color: var(--green); border: 1px solid rgba(16,185,129,0.4); }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+    .chart-card h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .chart-wrap { position: relative; height: 280px; }
+
+    .breakdown-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 600px) { .breakdown-grid { grid-template-columns: 1fr; } }
+
+    .breakdown-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .breakdown-card h4 {
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 14px;
+    }
+    .breakdown-card h4.build-h { color: var(--build); }
+    .breakdown-card h4.buy-h   { color: var(--buy); }
+
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.83rem;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .breakdown-row:last-child { border-bottom: none; font-weight: 600; }
+    .breakdown-row .row-label { color: var(--muted); }
+    .breakdown-row .row-value { font-variant-numeric: tabular-nums; }
+
+    footer { text-align: center; color: var(--muted); font-size: 0.78rem; margin-top: 16px; }
+
+    /* preset card */
+    .preset-card {
+      background: rgba(99,102,241,0.07);
+      border: 1px solid rgba(99,102,241,0.25);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .preset-card label { font-size: 0.8rem; font-weight: 600; color: var(--build); display: block; margin-bottom: 7px; letter-spacing: 0.3px; }
+    .preset-card select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid rgba(99,102,241,0.35);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 11px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .preset-card select option { background: var(--surface2); }
+
+    /* field hint text */
+    .field-hint {
+      font-size: 0.73rem;
+      color: #64748b;
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    /* reference panel */
+    .ref-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .ref-toggle:hover { border-color: #4f6080; color: var(--text); }
+    .ref-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+    .ref-toggle.open .arrow { transform: rotate(90deg); }
+
+    .ref-panel {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+    }
+    .ref-panel h5 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+    .ref-table { width: 100%; border-collapse: collapse; }
+    .ref-table td { padding: 4px 8px 4px 0; vertical-align: top; }
+    .ref-table td:first-child { white-space: nowrap; font-weight: 600; color: var(--text); min-width: 110px; }
+    .ref-table td:last-child { color: var(--muted); }
+    .ref-divider { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+
+    /* frequency selector */
+    .freq-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .freq-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 8px 6px;
+      font-size: 0.75rem;
+      text-align: center;
+      cursor: pointer;
+      line-height: 1.35;
+      transition: all 0.15s;
+    }
+    .freq-btn:hover { border-color: #4f6080; color: var(--text); }
+    .freq-btn.active { background: rgba(99,102,241,0.15); border-color: var(--build); color: var(--text); }
+    .freq-btn .freq-label { display: block; font-weight: 600; margin-bottom: 2px; color: inherit; }
+    .freq-btn .freq-sub   { display: block; color: #64748b; font-size: 0.7rem; }
+    .freq-btn.active .freq-sub { color: #8b8ff5; }
+
+    /* token estimator */
+    .estimator-panel {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .estimator-panel h5 {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+    .est-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .est-col label { font-size: 0.78rem; color: var(--muted); display: block; margin-bottom: 5px; }
+    .est-col textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      resize: vertical;
+      min-height: 80px;
+      outline: none;
+      font-family: inherit;
+      line-height: 1.45;
+    }
+    .est-col textarea:focus { border-color: #4f6080; }
+    .est-col .est-count {
+      font-size: 0.75rem;
+      margin-top: 4px;
+      color: var(--muted);
+    }
+    .est-col .est-count strong { color: var(--build); }
+    .est-apply {
+      background: rgba(99,102,241,0.15);
+      border: 1px solid rgba(99,102,241,0.4);
+      color: var(--build);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      display: block;
+      width: 100%;
+      text-align: center;
+    }
+    .est-apply:hover { background: rgba(99,102,241,0.25); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1><span class="build">Build</span> vs <span class="buy">Buy</span> Calculator</h1>
+  <p>AI consumption costs of building in-house vs purchasing a SaaS solution — pure cost comparison</p>
+</header>
+
+<!-- Projection settings -->
+<div class="projection-strip">
+  <h3>Projection Settings</h3>
+  <div class="proj-fields">
+    <div class="field">
+      <label>Time Horizon</label>
+      <select id="horizon">
+        <option value="12">1 Year</option>
+        <option value="24">2 Years</option>
+        <option value="36" selected>3 Years</option>
+        <option value="60">5 Years</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>User / Usage Growth Rate</label>
+      <select id="growthRate">
+        <option value="0">No growth (flat)</option>
+        <option value="5">~5% / year (slow)</option>
+        <option value="15" selected>~15% / year (moderate)</option>
+        <option value="30">~30% / year (fast)</option>
+        <option value="50">~50% / year (hyper-growth)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Currency</label>
+      <select id="currency">
+        <option value="$">USD ($)</option>
+        <option value="£">GBP (£)</option>
+        <option value="€">EUR (€)</option>
+        <option value="A$">AUD (A$)</option>
+        <option value="C$">CAD (C$)</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- Two-column inputs -->
+<div class="layout">
+
+  <!-- ── BUILD SIDE ── -->
+  <div class="card build-card">
+    <div class="card-header">
+      <div class="dot"></div>
+      <h2>Build It</h2>
+      <div class="badge">AI Consumption Costs</div>
+    </div>
+
+    <!-- One-time -->
+    <div class="section-label">One-time costs</div>
+    <div class="note">Developer time and tool licences (Cursor, Claude Code) are treated as sunk costs and excluded. Only incremental AI API consumption and infrastructure are costed here.</div>
+
+    <div class="field">
+      <label>AI API spend during build phase (one-time estimate)</label>
+      <input type="number" id="buildPhaseAI" value="200" min="0" step="50" />
+    </div>
+    <div class="field">
+      <label>One-time infrastructure / setup costs (hosting config, domain, etc.)</label>
+      <input type="number" id="setupCosts" value="300" min="0" step="50" />
+    </div>
+
+    <!-- Runtime AI -->
+    <div class="section-label">Runtime AI consumption</div>
+
+    <div class="toggle-row">
+      <input type="checkbox" id="hasRuntimeAI" checked />
+      <label for="hasRuntimeAI">This tool makes AI API calls when users interact with it</label>
+    </div>
+
+    <div id="runtimeAISection">
+
+      <!-- Use-case preset -->
+      <div class="preset-card">
+        <label>Quick-fill: what type of tool are you building?</label>
+        <select id="useCasePreset" onchange="applyPreset()">
+          <option value="">— select a use case to auto-fill estimates —</option>
+          <option value="chatbot">Internal chatbot / FAQ bot</option>
+          <option value="support">Customer support assistant</option>
+          <option value="docAnalysis">Document analysis / summarisation</option>
+          <option value="rag">Search / RAG (retrieval-augmented)</option>
+          <option value="codeAssist">Code review / generation tool</option>
+          <option value="extraction">Data extraction / classification</option>
+          <option value="content">Content drafting / generation</option>
+          <option value="custom">Custom — I'll fill in manually</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>AI model used at runtime</label>
+        <select id="aiModel">
+          <optgroup label="Anthropic Claude">
+            <option value="0.8,4">Claude Haiku 4.5 — $0.80 / $4 per MTok</option>
+            <option value="3,15" selected>Claude Sonnet 4.6 — $3 / $15 per MTok</option>
+            <option value="15,75">Claude Opus 4.6 — $15 / $75 per MTok</option>
+          </optgroup>
+          <optgroup label="OpenAI">
+            <option value="0.15,0.6">GPT-4o mini — $0.15 / $0.60 per MTok</option>
+            <option value="2.5,10">GPT-4o — $2.50 / $10 per MTok</option>
+            <option value="1.25,5">o3-mini — $1.25 / $5 per MTok</option>
+          </optgroup>
+          <optgroup label="Google">
+            <option value="0.075,0.30">Gemini 2.0 Flash — $0.075 / $0.30 per MTok</option>
+            <option value="1.25,5">Gemini 1.5 Pro — $1.25 / $5 per MTok</option>
+          </optgroup>
+          <option value="custom,custom">Custom pricing...</option>
+        </select>
+      </div>
+
+      <div id="customModelWrap" style="display:none">
+        <div class="field-row">
+          <div class="field">
+            <label>Input price ($ per 1M tokens)</label>
+            <input type="number" id="customInputPrice" value="1" min="0" step="0.01" />
+          </div>
+          <div class="field">
+            <label>Output price ($ per 1M tokens)</label>
+            <input type="number" id="customOutputPrice" value="5" min="0" step="0.01" />
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Active users per month (current)</label>
+        <input type="number" id="activeUsers" value="50" min="0" />
+      </div>
+
+      <!-- frequency selector -->
+      <div class="field">
+        <label>How often does a typical user interact with this tool?</label>
+        <div class="freq-grid" id="freqGrid">
+          <button class="freq-btn" type="button" data-count="2" onclick="setFreq(this)">
+            <span class="freq-label">Occasionally</span>
+            <span class="freq-sub">Once or twice a month</span>
+          </button>
+          <button class="freq-btn" type="button" data-count="6" onclick="setFreq(this)">
+            <span class="freq-label">Weekly</span>
+            <span class="freq-sub">~6 times a month</span>
+          </button>
+          <button class="freq-btn" type="button" data-count="20" onclick="setFreq(this)">
+            <span class="freq-label">Daily</span>
+            <span class="freq-sub">~20 times a month</span>
+          </button>
+          <button class="freq-btn" type="button" data-count="60" onclick="setFreq(this)">
+            <span class="freq-label">Several/day</span>
+            <span class="freq-sub">~60 times a month</span>
+          </button>
+          <button class="freq-btn" type="button" data-count="200" onclick="setFreq(this)">
+            <span class="freq-label">Constantly</span>
+            <span class="freq-sub">~200 times a month</span>
+          </button>
+          <button class="freq-btn" type="button" data-count="custom" onclick="setFreq(this)">
+            <span class="freq-label">Custom</span>
+            <span class="freq-sub">Enter a number</span>
+          </button>
+        </div>
+        <div id="customFreqWrap" style="display:none; margin-top:6px">
+          <input type="number" id="interactionsPerUser" value="20" min="0" placeholder="interactions / user / month" />
+        </div>
+        <div id="freqDerivedWrap" style="margin-top:6px">
+          <input type="number" id="interactionsPerUser2" value="20" min="0" style="display:none" />
+        </div>
+        <div class="field-hint" id="interactionsHint"></div>
+      </div>
+
+      <div class="field">
+        <label>Does the tool send the same instructions or content with every request?</label>
+        <div class="note" style="margin-bottom:8px">
+          <strong style="color:var(--text)">What is prompt caching?</strong> AI providers charge per token sent. If your tool includes the same text in every request — e.g. a system prompt, policy document, or template — that repeated portion can be cached so you only pay ~10% of its normal price after the first call. The more of each request is fixed/repeated, the more you save.
+        </div>
+        <select id="caching">
+          <option value="1">No — every request is fully unique (no savings)</option>
+          <option value="0.95">Yes, a short fixed instruction or system prompt (a sentence or two)</option>
+          <option value="0.85" selected>Yes, a medium system prompt or template (a paragraph or page)</option>
+          <option value="0.65">Yes, a large fixed document or knowledge base sent every time</option>
+          <option value="0.4">Yes, most of each request is static (e.g. same long policy doc every call)</option>
+        </select>
+      </div>
+
+      <!-- token estimator -->
+      <button class="ref-toggle" id="tokEstToggle" type="button" onclick="toggleRef('tokEst','tokEstToggle')">
+        <span class="arrow">▶</span> Estimate tokens from real example content
+      </button>
+      <div id="tokEst" style="display:none">
+        <div class="estimator-panel">
+          <h5>Paste example content to estimate tokens (~4 characters = 1 token)</h5>
+          <div class="est-row">
+            <div class="est-col">
+              <label>Typical input sent TO the AI<br><small style="color:#64748b">(user's question, pasted document, form data, system prompt…)</small></label>
+              <textarea id="estInputText" placeholder="Paste a representative example of what gets sent to the AI…" oninput="updateEstimate()"></textarea>
+              <div class="est-count">Estimated input tokens: <strong id="estInputCount">0</strong> <span id="estInputHint" style="color:#64748b"></span></div>
+            </div>
+            <div class="est-col">
+              <label>Typical output FROM the AI<br><small style="color:#64748b">(expected response, summary, extracted data, generated text…)</small></label>
+              <textarea id="estOutputText" placeholder="Paste or type a representative example of the AI's response…" oninput="updateEstimate()"></textarea>
+              <div class="est-count">Estimated output tokens: <strong id="estOutputCount">0</strong> <span id="estOutputHint" style="color:#64748b"></span></div>
+            </div>
+          </div>
+          <button class="est-apply" onclick="applyEstimate()">Use these token estimates in the calculator</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Avg input tokens per interaction</label>
+          <input type="number" id="inputTokens" value="500" min="0" step="100" />
+          <div class="field-hint" id="inputHint"></div>
+        </div>
+        <div class="field">
+          <label>Avg output tokens per interaction</label>
+          <input type="number" id="outputTokens" value="300" min="0" step="100" />
+          <div class="field-hint" id="outputHint"></div>
+        </div>
+      </div>
+
+      <div class="computed-cost" id="runtimeCostPill">
+        <span class="cc-label">Est. runtime AI cost at current usage</span>
+        <span class="cc-value" id="runtimeCostVal">—</span>
+      </div>
+    </div>
+
+    <!-- Maintenance AI -->
+    <div class="section-label">Ongoing maintenance AI consumption</div>
+    <div class="field">
+      <label>Est. monthly AI API spend for bug fixes, updates & enhancements</label>
+      <input type="number" id="maintAI" value="50" min="0" step="10" />
+    </div>
+
+    <!-- Infra -->
+    <div class="section-label">Infrastructure</div>
+    <div class="field-row">
+      <div class="field">
+        <label>Monthly hosting / infra cost</label>
+        <input type="number" id="infraCost" value="100" min="0" step="10" />
+      </div>
+      <div class="field">
+        <label>Annual infra cost increase</label>
+        <select id="infraIncrease">
+          <option value="0">0% — flat</option>
+          <option value="5" selected>5% — modest</option>
+          <option value="10">10% — moderate</option>
+          <option value="20">20% — significant</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── BUY SIDE ── -->
+  <div class="card buy-card">
+    <div class="card-header">
+      <div class="dot"></div>
+      <h2>Buy It (SaaS)</h2>
+      <div class="badge">SaaS / Vendor</div>
+    </div>
+
+    <div class="section-label">One-time costs</div>
+    <div class="field">
+      <label>Implementation / onboarding fee</label>
+      <input type="number" id="implFee" value="2000" min="0" step="100" />
+    </div>
+
+    <div class="section-label">Subscription pricing model</div>
+    <div class="field">
+      <label>Pricing structure</label>
+      <select id="pricingModel">
+        <option value="flat">Flat fee (fixed monthly cost)</option>
+        <option value="perUser" selected>Per-user / seat-based</option>
+        <option value="both">Flat base + per-user overage</option>
+      </select>
+    </div>
+
+    <div class="field" id="flatFeeWrap" style="display:none">
+      <label>Flat monthly fee</label>
+      <input type="number" id="flatFee" value="500" min="0" step="50" />
+    </div>
+
+    <div class="field" id="perUserWrap">
+      <label>Cost per user / seat per month</label>
+      <input type="number" id="perUserCost" value="15" min="0" step="1" />
+    </div>
+
+    <div class="field" id="numUsersWrap">
+      <label>Current number of users / seats</label>
+      <input type="number" id="numUsers" value="50" min="1" />
+    </div>
+
+    <div class="field">
+      <label>Additional per-user costs (add-ons, premium support, etc. $/user/mo)</label>
+      <input type="number" id="addOnPerUser" value="0" min="0" step="1" />
+    </div>
+
+    <div class="section-label">Pricing growth</div>
+    <div class="field">
+      <label>Annual subscription price increase (%)</label>
+      <select id="saasIncrease">
+        <option value="0">0% — locked in</option>
+        <option value="5" selected>5% — typical SaaS inflation</option>
+        <option value="10">10% — aggressive pricing</option>
+        <option value="15">15% — very aggressive</option>
+        <option value="20">20% — vendor price-hike risk</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Billing cycle</label>
+      <select id="billing">
+        <option value="monthly" selected>Monthly</option>
+        <option value="annual">Annual prepaid</option>
+      </select>
+    </div>
+
+    <div class="section-label">Usage-based overage (if applicable)</div>
+    <div class="toggle-row">
+      <input type="checkbox" id="hasUsageOverage" />
+      <label for="hasUsageOverage">Vendor charges for AI / API usage above plan limits</label>
+    </div>
+    <div id="overageSection" style="display:none">
+      <div class="field-row">
+        <div class="field">
+          <label>Overage cost per 1,000 calls</label>
+          <input type="number" id="overagePer1k" value="2" min="0" step="0.1" />
+        </div>
+        <div class="field">
+          <label>Est. overage calls / month</label>
+          <input type="number" id="overageCalls" value="500" min="0" step="100" />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="results">
+
+  <div class="results-grid">
+    <div class="stat-card">
+      <div class="label">Build Total Cost</div>
+      <div class="value build-color" id="buildTotal">—</div>
+      <div class="sub" id="buildMonthlySub">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Buy Total Cost</div>
+      <div class="value buy-color" id="buyTotal">—</div>
+      <div class="sub" id="buyMonthlySub">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Savings (cheaper option)</div>
+      <div class="value green" id="savings">—</div>
+      <div class="sub" id="savingsPct">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Break-even point</div>
+      <div class="value" id="breakeven" style="font-size:1.25rem">—</div>
+      <div class="sub" id="breakevenSub">—</div>
+    </div>
+  </div>
+
+  <div class="recommendation">
+    <div class="rec-icon" id="recIcon">⚖️</div>
+    <div class="rec-text">
+      <h3 id="recTitle">Calculating...</h3>
+      <p id="recDesc"></p>
+    </div>
+    <div class="rec-badge" id="recBadge"></div>
+  </div>
+
+  <div class="chart-card">
+    <h3>Cumulative Cost Over Time</h3>
+    <div class="chart-wrap">
+      <canvas id="costChart"></canvas>
+    </div>
+  </div>
+
+  <div class="breakdown-grid">
+    <div class="breakdown-card">
+      <h4 class="build-h">Build — Cost Breakdown</h4>
+      <div id="buildBreakdown"></div>
+    </div>
+    <div class="breakdown-card">
+      <h4 class="buy-h">Buy — Cost Breakdown</h4>
+      <div id="buyBreakdown"></div>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  Cost-only comparison. Does not account for time-to-market, vendor lock-in risk, feature fit, data sovereignty, security compliance, or team opportunity cost.
+</footer>
+
+<script>
+  // ── helpers ───────────────────────────────────────────────────────────────
+  function fmt(n, sym) {
+    if (n >= 1_000_000) return sym + (n / 1_000_000).toFixed(2) + 'M';
+    if (n >= 1_000)     return sym + (n / 1_000).toFixed(1) + 'k';
+    return sym + Math.round(n).toLocaleString();
+  }
+  function fmtFull(n, sym) {
+    return sym + Math.round(n).toLocaleString();
+  }
+  function row(label, val, sym, bold) {
+    return `<div class="breakdown-row">
+      <span class="row-label">${label}</span>
+      <span class="row-value" style="${bold ? 'font-weight:600' : ''}">${fmtFull(val, sym)}</span>
+    </div>`;
+  }
+
+  // ── chart setup ───────────────────────────────────────────────────────────
+  const ctx   = document.getElementById('costChart').getContext('2d');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Build (cumulative)',
+          data: [],
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99,102,241,0.08)',
+          fill: true, tension: 0.3, pointRadius: 2, pointHoverRadius: 5,
+        },
+        {
+          label: 'Buy (cumulative)',
+          data: [],
+          borderColor: '#f59e0b',
+          backgroundColor: 'rgba(245,158,11,0.08)',
+          fill: true, tension: 0.3, pointRadius: 2, pointHoverRadius: 5,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: (c) => {
+              const sym = document.getElementById('currency').value;
+              return ` ${c.dataset.label}: ${fmtFull(c.parsed.y, sym)}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+        y: {
+          ticks: {
+            color: '#64748b',
+            callback: (v) => fmt(v, document.getElementById('currency').value)
+          },
+          grid: { color: '#273347' }
+        }
+      }
+    }
+  });
+
+  // ── model pricing lookup ──────────────────────────────────────────────────
+  function getModelPrices() {
+    const sel = document.getElementById('aiModel').value;
+    if (sel === 'custom,custom') {
+      return {
+        input:  +document.getElementById('customInputPrice').value  || 0,
+        output: +document.getElementById('customOutputPrice').value || 0,
+      };
+    }
+    const [inp, out] = sel.split(',').map(Number);
+    return { input: inp, output: out };
+  }
+
+  // ── runtime AI cost for a given user count ────────────────────────────────
+  function runtimeAICostForUsers(users) {
+    if (!document.getElementById('hasRuntimeAI').checked) return 0;
+    const prices   = getModelPrices();
+    const ipu      = getInteractionsPerUser();
+    const inTok    = +document.getElementById('inputTokens').value         || 0;
+    const outTok   = +document.getElementById('outputTokens').value        || 0;
+    const cacheMul = +document.getElementById('caching').value             || 1;
+    const calls    = users * ipu;
+    const inCost   = (calls * inTok  / 1_000_000) * prices.input  * cacheMul;
+    const outCost  = (calls * outTok / 1_000_000) * prices.output;
+    return inCost + outCost;
+  }
+
+  // ── main calc ─────────────────────────────────────────────────────────────
+  function calc() {
+    const sym       = document.getElementById('currency').value;
+    const horizonMo = +document.getElementById('horizon').value;
+    const growthPct = +document.getElementById('growthRate').value / 100;
+
+    // Build one-time
+    const buildPhaseAI = +document.getElementById('buildPhaseAI').value || 0;
+    const setupCosts   = +document.getElementById('setupCosts').value   || 0;
+    const buildOnce    = buildPhaseAI + setupCosts;
+
+    // Build recurring params
+    const baseUsers    = +document.getElementById('activeUsers').value   || 0;
+    const maintAI      = +document.getElementById('maintAI').value       || 0;
+    const infraCostMo  = +document.getElementById('infraCost').value     || 0;
+    const infraIncPct  = +document.getElementById('infraIncrease').value / 100;
+
+    // Buy one-time
+    const implFee      = +document.getElementById('implFee').value       || 0;
+
+    // Buy recurring params
+    const pricingModel = document.getElementById('pricingModel').value;
+    const flatFee      = +document.getElementById('flatFee').value       || 0;
+    const perUserCost  = +document.getElementById('perUserCost').value   || 0;
+    const numUsers     = +document.getElementById('numUsers').value      || 0;
+    const addOnPerUser = +document.getElementById('addOnPerUser').value  || 0;
+    const saasIncPct   = +document.getElementById('saasIncrease').value  / 100;
+    const hasOverage   = document.getElementById('hasUsageOverage').checked;
+    const overagePer1k = +document.getElementById('overagePer1k').value  || 0;
+    const overageCalls = +document.getElementById('overageCalls').value  || 0;
+
+    // Update runtime pill
+    const baseRuntimeCost = runtimeAICostForUsers(baseUsers);
+    document.getElementById('runtimeCostVal').textContent =
+      fmtFull(baseRuntimeCost, sym) + ' / mo';
+
+    // ── Build month-by-month ──────────────────────────────────────────────
+    const buildSeries = [];
+    let buildCumul    = buildOnce;
+
+    for (let m = 1; m <= horizonMo; m++) {
+      const yearIdx = Math.floor((m - 1) / 12);
+      const users   = baseUsers   * Math.pow(1 + growthPct, yearIdx);
+      const infra   = infraCostMo * Math.pow(1 + infraIncPct, yearIdx);
+      const runtime = runtimeAICostForUsers(users);
+      buildCumul += runtime + maintAI + infra;
+      buildSeries.push(buildCumul);
+    }
+
+    // ── Buy month-by-month ────────────────────────────────────────────────
+    const buySeries = [];
+    let buyCumul    = implFee;
+
+    for (let m = 1; m <= horizonMo; m++) {
+      const yearIdx     = Math.floor((m - 1) / 12);
+      const users       = numUsers * Math.pow(1 + growthPct, yearIdx);
+      const priceMul    = Math.pow(1 + saasIncPct, yearIdx);
+      const usageMul    = Math.pow(1 + growthPct, yearIdx); // overage scales with usage too
+
+      let monthlyCost = 0;
+      if (pricingModel === 'flat')    monthlyCost = flatFee * priceMul;
+      if (pricingModel === 'perUser') monthlyCost = (perUserCost + addOnPerUser) * users * priceMul;
+      if (pricingModel === 'both')    monthlyCost = flatFee * priceMul + (perUserCost + addOnPerUser) * users * priceMul;
+
+      if (hasOverage) {
+        monthlyCost += (overageCalls * usageMul / 1000) * overagePer1k;
+      }
+
+      buyCumul += monthlyCost;
+      buySeries.push(buyCumul);
+    }
+
+    const buildTotal = buildSeries[horizonMo - 1];
+    const buyTotal   = buySeries[horizonMo - 1];
+
+    // ── break-even ────────────────────────────────────────────────────────
+    // Find the first month where the two series cross
+    let breakevenMonth = null;
+    const buildStartsCheaper = buildSeries[0] <= buySeries[0];
+    for (let i = 0; i < horizonMo; i++) {
+      if (buildStartsCheaper && buildSeries[i] > buySeries[i]) {
+        breakevenMonth = i + 1; break;
+      }
+      if (!buildStartsCheaper && buildSeries[i] < buySeries[i]) {
+        breakevenMonth = i + 1; break;
+      }
+    }
+
+    // ── stat cards ────────────────────────────────────────────────────────
+    const buildMonthlyAvg = (buildTotal - buildOnce) / horizonMo;
+    const buyMonthlyAvg   = (buyTotal   - implFee)   / horizonMo;
+
+    document.getElementById('buildTotal').textContent     = fmt(buildTotal, sym);
+    document.getElementById('buyTotal').textContent       = fmt(buyTotal,   sym);
+    document.getElementById('buildMonthlySub').textContent = `avg ${fmt(buildMonthlyAvg, sym)}/mo recurring`;
+    document.getElementById('buyMonthlySub').textContent   = `avg ${fmt(buyMonthlyAvg,   sym)}/mo recurring`;
+
+    const savings     = Math.abs(buildTotal - buyTotal);
+    const savingsPct  = Math.round((savings / Math.max(buildTotal, buyTotal)) * 100);
+    document.getElementById('savings').textContent    = fmt(savings, sym);
+    document.getElementById('savingsPct').textContent = `${savingsPct}% cheaper to ${buildTotal < buyTotal ? 'build' : 'buy'}`;
+
+    if (breakevenMonth !== null) {
+      const beMo  = breakevenMonth;
+      const beYr  = Math.floor(beMo / 12);
+      const beRem = beMo % 12;
+      let beStr   = '';
+      if (beYr  > 0) beStr += beYr  + 'y ';
+      if (beRem > 0) beStr += beRem + 'mo';
+      document.getElementById('breakeven').textContent    = beStr.trim() || '< 1 mo';
+      document.getElementById('breakevenSub').textContent = `costs cross at month ${breakevenMonth}`;
+    } else {
+      document.getElementById('breakeven').textContent    = 'No crossover';
+      document.getElementById('breakevenSub').textContent = `${buildTotal < buyTotal ? 'Build' : 'Buy'} cheaper throughout`;
+    }
+
+    // ── recommendation ────────────────────────────────────────────────────
+    const diff    = buildTotal - buyTotal;
+    const pct     = Math.round((Math.abs(diff) / Math.max(buildTotal, buyTotal)) * 100);
+    const hrLabel = horizonMo / 12 >= 1
+      ? horizonMo / 12 + ' year' + (horizonMo / 12 > 1 ? 's' : '')
+      : horizonMo + ' months';
+    const recBadge = document.getElementById('recBadge');
+
+    if (Math.abs(diff) / Math.max(buildTotal, buyTotal) < 0.05) {
+      document.getElementById('recIcon').textContent  = '⚖️';
+      document.getElementById('recTitle').textContent = 'Too close to call on cost alone';
+      document.getElementById('recDesc').textContent  = `Build and Buy are within ${pct}% of each other over ${hrLabel}. Factor in time-to-market, vendor lock-in, data sovereignty, and team bandwidth to decide.`;
+      recBadge.textContent = 'Toss-up';
+      recBadge.className   = 'rec-badge rec-tie';
+    } else if (diff < 0) {
+      document.getElementById('recIcon').textContent  = '🔨';
+      document.getElementById('recTitle').textContent = `Build is ${pct}% cheaper over ${hrLabel}`;
+      document.getElementById('recDesc').textContent  = `You save ${fmt(Math.abs(diff), sym)} by building. AI consumption costs stay below SaaS subscription fees${breakevenMonth ? ` — the lines cross at month ${breakevenMonth}` : ' throughout the entire period'}.`;
+      recBadge.textContent = '✦ Build it';
+      recBadge.className   = 'rec-badge rec-build';
+    } else {
+      document.getElementById('recIcon').textContent  = '🛒';
+      document.getElementById('recTitle').textContent = `Buy is ${pct}% cheaper over ${hrLabel}`;
+      document.getElementById('recDesc').textContent  = `The SaaS option saves you ${fmt(Math.abs(diff), sym)} over the period. The build path's AI consumption and infrastructure costs outweigh the subscription fees at this usage level.`;
+      recBadge.textContent = '✦ Buy it';
+      recBadge.className   = 'rec-badge rec-buy';
+    }
+
+    // ── chart ─────────────────────────────────────────────────────────────
+    const labels = [];
+    for (let m = 1; m <= horizonMo; m++) {
+      if (horizonMo <= 24)                     labels.push(`Mo ${m}`);
+      else if (m % 3 === 0 || m === 1)         labels.push(`Mo ${m}`);
+      else                                     labels.push('');
+    }
+    chart.data.labels            = labels;
+    chart.data.datasets[0].data  = buildSeries;
+    chart.data.datasets[1].data  = buySeries;
+    chart.update('none');
+
+    // ── breakdowns ────────────────────────────────────────────────────────
+    // Compute totals for breakdown
+    let totalRuntimeAI = 0, totalMaintAI = 0, totalInfra = 0;
+    for (let m = 1; m <= horizonMo; m++) {
+      const yr    = Math.floor((m - 1) / 12);
+      const users = baseUsers   * Math.pow(1 + growthPct, yr);
+      totalRuntimeAI += runtimeAICostForUsers(users);
+      totalMaintAI   += maintAI;
+      totalInfra     += infraCostMo * Math.pow(1 + infraIncPct, yr);
+    }
+
+    let totalSaasSub = 0, totalOverage = 0;
+    for (let m = 1; m <= horizonMo; m++) {
+      const yr       = Math.floor((m - 1) / 12);
+      const users    = numUsers * Math.pow(1 + growthPct, yr);
+      const priceMul = Math.pow(1 + saasIncPct, yr);
+      const usageMul = Math.pow(1 + growthPct,  yr);
+      if (pricingModel === 'flat')    totalSaasSub += flatFee * priceMul;
+      if (pricingModel === 'perUser') totalSaasSub += (perUserCost + addOnPerUser) * users * priceMul;
+      if (pricingModel === 'both')    totalSaasSub += flatFee * priceMul + (perUserCost + addOnPerUser) * users * priceMul;
+      if (hasOverage) totalOverage += (overageCalls * usageMul / 1000) * overagePer1k;
+    }
+
+    document.getElementById('buildBreakdown').innerHTML = [
+      row('AI API spend during build phase', buildPhaseAI, sym),
+      row('Infrastructure setup (one-time)', setupCosts,   sym),
+      row('Runtime AI API (over period)',    totalRuntimeAI, sym),
+      row('Maintenance AI API (over period)', totalMaintAI,  sym),
+      row('Hosting / infra (over period)',   totalInfra,    sym),
+      row('TOTAL', buildTotal, sym, true),
+    ].join('');
+
+    document.getElementById('buyBreakdown').innerHTML = [
+      row('Implementation / onboarding fee', implFee,       sym),
+      row('Subscription fees (over period)', totalSaasSub,  sym),
+      row('Usage overages (over period)',    totalOverage,   sym),
+      row('TOTAL', buyTotal, sym, true),
+    ].join('');
+  }
+
+  // ── visibility toggles ────────────────────────────────────────────────────
+  function updateVisibility() {
+    const model    = document.getElementById('pricingModel').value;
+    const aiModel  = document.getElementById('aiModel').value;
+
+    document.getElementById('flatFeeWrap').style.display   = (model === 'flat' || model === 'both')    ? '' : 'none';
+    document.getElementById('perUserWrap').style.display   = (model === 'perUser' || model === 'both') ? '' : 'none';
+    document.getElementById('numUsersWrap').style.display  = (model === 'perUser' || model === 'both') ? '' : 'none';
+
+    document.getElementById('runtimeAISection').style.display = document.getElementById('hasRuntimeAI').checked ? '' : 'none';
+    document.getElementById('customModelWrap').style.display  = (aiModel === 'custom,custom')           ? '' : 'none';
+    document.getElementById('overageSection').style.display   = document.getElementById('hasUsageOverage').checked ? '' : 'none';
+  }
+
+  // ── wire events ───────────────────────────────────────────────────────────
+  document.querySelectorAll('input, select').forEach(el => {
+    el.addEventListener('change', () => { updateVisibility(); calc(); });
+    el.addEventListener('input',  () => { updateVisibility(); calc(); });
+  });
+
+  // ── frequency selector ───────────────────────────────────────────────────
+  let currentFreqCount = 20; // default
+
+  function setFreq(btn) {
+    document.querySelectorAll('.freq-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const count = btn.dataset.count;
+    const customWrap  = document.getElementById('customFreqWrap');
+    if (count === 'custom') {
+      customWrap.style.display = '';
+    } else {
+      customWrap.style.display = 'none';
+      currentFreqCount = +count;
+      document.getElementById('interactionsPerUser').value = currentFreqCount;
+    }
+    calc();
+  }
+
+  // keep currentFreqCount in sync when custom input changes
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('interactionsPerUser').addEventListener('input', (e) => {
+      currentFreqCount = +e.target.value || 0;
+      calc();
+    });
+    // activate "Daily" by default
+    const daily = document.querySelector('.freq-btn[data-count="20"]');
+    if (daily) daily.classList.add('active');
+  });
+
+  function getInteractionsPerUser() {
+    return +document.getElementById('interactionsPerUser').value || 0;
+  }
+
+  // ── token estimator ───────────────────────────────────────────────────────
+  function estimateTokens(text) {
+    // ~4 chars per token is a standard approximation
+    return Math.round(text.length / 4);
+  }
+
+  function updateEstimate() {
+    const inText  = document.getElementById('estInputText').value;
+    const outText = document.getElementById('estOutputText').value;
+    const inTok   = estimateTokens(inText);
+    const outTok  = estimateTokens(outText);
+    document.getElementById('estInputCount').textContent  = inTok.toLocaleString();
+    document.getElementById('estOutputCount').textContent = outTok.toLocaleString();
+    document.getElementById('estInputHint').textContent  = inTok  > 0 ? '— ' + tokenHint(inTok)  : '';
+    document.getElementById('estOutputHint').textContent = outTok > 0 ? '— ' + tokenHint(outTok) : '';
+  }
+
+  function applyEstimate() {
+    const inTok  = estimateTokens(document.getElementById('estInputText').value);
+    const outTok = estimateTokens(document.getElementById('estOutputText').value);
+    if (inTok  > 0) { document.getElementById('inputTokens').value  = inTok;  document.getElementById('inputHint').textContent  = tokenHint(inTok);  }
+    if (outTok > 0) { document.getElementById('outputTokens').value = outTok; document.getElementById('outputHint').textContent = tokenHint(outTok); }
+    // collapse the panel
+    toggleRef('tokEst', 'tokEstToggle');
+    calc();
+  }
+
+  // ── use-case presets ──────────────────────────────────────────────────────
+  const PRESETS = {
+    chatbot:     { interactions: 20,  inputTokens: 300,  outputTokens: 200,  model: '3,15',   hint: 'Users ask questions a few times per week; short back-and-forth messages' },
+    support:     { interactions: 40,  inputTokens: 800,  outputTokens: 400,  model: '3,15',   hint: 'Daily active users; includes conversation history in each prompt' },
+    docAnalysis: { interactions: 5,   inputTokens: 3000, outputTokens: 600,  model: '3,15',   hint: 'Occasional uploads of multi-page documents; heavy input, concise output' },
+    rag:         { interactions: 25,  inputTokens: 1200, outputTokens: 400,  model: '0.8,4',  hint: 'Query + retrieved text chunks passed as context on each call' },
+    codeAssist:  { interactions: 15,  inputTokens: 1500, outputTokens: 1000, model: '3,15',   hint: 'Code snippets + instructions in; generated or reviewed code out' },
+    extraction:  { interactions: 50,  inputTokens: 600,  outputTokens: 80,   model: '0.8,4',  hint: 'High-frequency, low-output calls; ideal for cheap/fast models' },
+    content:     { interactions: 10,  inputTokens: 400,  outputTokens: 1500, model: '3,15',   hint: 'Short brief in; long drafted output — output tokens dominate cost' },
+  };
+
+  const TOKEN_HINTS = [
+    { max: 150,   label: '~a short paragraph' },
+    { max: 400,   label: '~half a page' },
+    { max: 800,   label: '~one page' },
+    { max: 1500,  label: '~two pages' },
+    { max: 3500,  label: '~a short article' },
+    { max: 8000,  label: '~a multi-page document' },
+    { max: Infinity, label: '~a long report or codebase file' },
+  ];
+
+  function tokenHint(n) {
+    const h = TOKEN_HINTS.find(r => n <= r.max);
+    return h ? h.label : '';
+  }
+
+  function applyPreset() {
+    const key = document.getElementById('useCasePreset').value;
+    if (!key || key === 'custom' || !PRESETS[key]) return;
+    const p = PRESETS[key];
+    document.getElementById('interactionsPerUser').value = p.interactions;
+    document.getElementById('inputTokens').value         = p.inputTokens;
+    document.getElementById('outputTokens').value        = p.outputTokens;
+    document.getElementById('aiModel').value             = p.model;
+    document.getElementById('interactionsHint').textContent = p.hint;
+    document.getElementById('inputHint').textContent  = tokenHint(p.inputTokens);
+    document.getElementById('outputHint').textContent = tokenHint(p.outputTokens);
+    // activate the nearest frequency button
+    currentFreqCount = p.interactions;
+    const freqBtns = document.querySelectorAll('.freq-btn[data-count]');
+    let closest = null, closestDiff = Infinity;
+    freqBtns.forEach(b => {
+      if (b.dataset.count === 'custom') return;
+      const diff = Math.abs(+b.dataset.count - p.interactions);
+      if (diff < closestDiff) { closestDiff = diff; closest = b; }
+    });
+    freqBtns.forEach(b => b.classList.remove('active'));
+    if (closest) closest.classList.add('active');
+    document.getElementById('customFreqWrap').style.display = 'none';
+    updateVisibility();
+    calc();
+  }
+
+  // update hints live when user types manually
+  function updateTokenHints() {
+    const iVal = +document.getElementById('inputTokens').value  || 0;
+    const oVal = +document.getElementById('outputTokens').value || 0;
+    if (document.getElementById('inputHint').textContent  || iVal) document.getElementById('inputHint').textContent  = tokenHint(iVal);
+    if (document.getElementById('outputHint').textContent || oVal) document.getElementById('outputHint').textContent = tokenHint(oVal);
+  }
+
+  document.getElementById('inputTokens').addEventListener('input',  updateTokenHints);
+  document.getElementById('outputTokens').addEventListener('input', updateTokenHints);
+
+  // ── reference panel toggle ────────────────────────────────────────────────
+  function toggleRef(panelId, btnId) {
+    const panel = document.getElementById(panelId);
+    const btn   = document.getElementById(btnId);
+    const open  = panel.style.display === 'none';
+    panel.style.display = open ? '' : 'none';
+    btn.classList.toggle('open', open);
+  }
+
+  // ── initial render ────────────────────────────────────────────────────────
+  updateVisibility();
+  calc();
+</script>
+</body>
+</html>
